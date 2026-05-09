@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agendamentos — Parceiros da Coleta</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav>
+    <a class="logo" href="index.html">♻️ Parceiros da Coleta</a>
+    <div class="nav-links">
+        <a href="meus-pontos.html">📍 Meus Pontos</a>
+        <a href="agendamentos-doador.html">📋 Agendamentos</a>
+        <a href="#" class="btn-sair" onclick="sair()">Sair</a>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="card" style="margin-top:1.5rem;">
+        <h2>📋 Agendamentos nos Meus Pontos</h2>
+        <div id="conteudo">
+            <p style="color:var(--cinza);">Carregando...</p>
+        </div>
+    </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+    const usuario = JSON.parse(localStorage.getItem('usuario'));
+    if (!usuario || usuario.tipo !== 'doador') window.location.href = 'login.html';
+
+    function sair() {
+        localStorage.removeItem('usuario');
+        window.location.href = 'index.html';
+    }
+
+    function formatarData(dataHora) {
+        return new Date(dataHora).toLocaleString('pt-BR');
+    }
+
+    async function carregar() {
+        const agendamentos = await Api.listarAgendamentosPorDoador(usuario.id);
+        const conteudo = document.getElementById('conteudo');
+
+        if (agendamentos.length === 0) {
+            conteudo.innerHTML = `
+                <div style="text-align:center; padding:2rem; color:var(--cinza);">
+                    <div style="font-size:3rem;">📭</div>
+                    <p style="margin-top:1rem;">Nenhum agendamento nos seus pontos ainda.</p>
+                </div>`;
+            return;
+        }
+
+        conteudo.innerHTML = `
+            <table class="tabela">
+                <thead>
+                    <tr>
+                        <th>Parceiro</th>
+                        <th>Material</th>
+                        <th>Endereço</th>
+                        <th>Data/Hora</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${agendamentos.map(a => `
+                        <tr>
+                            <td>🧑 ${a.parceiro?.nome || '-'}</td>
+                            <td>♻️ ${a.pontoColeta?.tipoMaterial || '-'}</td>
+                            <td>${a.pontoColeta?.endereco || '-'}</td>
+                            <td>${formatarData(a.dataHora)}</td>
+                            <td><span class="badge badge-${a.status.toLowerCase()}">${a.status}</span></td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>`;
+    }
+
+    carregar();
+</script>
+
+</body>
+</html>

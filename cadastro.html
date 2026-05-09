@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cadastro — Parceiros da Coleta</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav>
+    <a class="logo" href="index.html">♻️ Parceiros da Coleta</a>
+</nav>
+
+<div class="container" style="max-width:520px;">
+    <div class="card" style="margin-top:2rem;">
+        <h2>Criar conta</h2>
+
+        <div class="tabs">
+            <button class="tab active" onclick="trocarTipo('parceiro', this)">Parceiro de Coleta</button>
+            <button class="tab" onclick="trocarTipo('doador', this)">Doador</button>
+        </div>
+
+        <div id="alerta" class="alert"></div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label>Nome completo</label>
+                <input type="text" id="nome" placeholder="Seu nome">
+            </div>
+            <div class="form-group">
+                <label>Telefone</label>
+                <input type="text" id="telefone" placeholder="71999999999" maxlength="11" oninput="this.value=this.value.replace(/\D/g,'')">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>E-mail</label>
+            <input type="email" id="email" placeholder="seu@email.com">
+        </div>
+
+        <div class="form-group">
+            <label>Senha</label>
+            <input type="password" id="senha" placeholder="Mínimo 6 caracteres">
+        </div>
+
+        <!-- Campos exclusivos do Parceiro -->
+        <div id="campo-cpf" class="form-group">
+            <label>CPF</label>
+            <input type="text" id="cpf" placeholder="00000000000" maxlength="11" oninput="this.value=this.value.replace(/\D/g,'')">
+        </div>
+
+        <!-- Campos exclusivos do Doador -->
+        <div id="campo-endereco" class="form-group" style="display:none;">
+            <label>Endereço</label>
+            <input type="text" id="endereco" placeholder="Rua, número, bairro">
+        </div>
+
+        <button class="btn btn-primary" onclick="cadastrar()">Criar conta</button>
+
+        <p style="text-align:center; margin-top:1rem; font-size:0.9rem; color:var(--cinza);">
+            Já tem conta? <a href="login.html" style="color:var(--verde);">Entrar</a>
+        </p>
+    </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+    let tipoUsuario = 'parceiro';
+
+    function trocarTipo(tipo, el) {
+        tipoUsuario = tipo;
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        el.classList.add('active');
+        document.getElementById('campo-cpf').style.display = tipo === 'parceiro' ? 'block' : 'none';
+        document.getElementById('campo-endereco').style.display = tipo === 'doador' ? 'block' : 'none';
+    }
+
+    function mostrarAlerta(msg, tipo) {
+        const el = document.getElementById('alerta');
+        el.textContent = msg;
+        el.className = `alert alert-${tipo} show`;
+    }
+
+    async function cadastrar() {
+        const nome = document.getElementById('nome').value.trim();
+        const telefone = document.getElementById('telefone').value.trim();
+        const email = document.getElementById('email').value.trim();
+        const senha = document.getElementById('senha').value.trim();
+
+        if (!nome || !email || !senha) {
+            mostrarAlerta('Preencha todos os campos obrigatórios.', 'error');
+            return;
+        }
+
+        try {
+            let resultado;
+
+            if (tipoUsuario === 'parceiro') {
+                const cpf = document.getElementById('cpf').value.trim();
+                if (!cpf) { mostrarAlerta('Informe o CPF.', 'error'); return; }
+                resultado = await Api.cadastrarParceiro({ nome, cpf, telefone, email, senha });
+            } else {
+                const endereco = document.getElementById('endereco').value.trim();
+                resultado = await Api.cadastrarDoador({ nome, endereco, telefone, email, senha });
+            }
+
+            if (resultado.id) {
+                mostrarAlerta('Conta criada com sucesso! Redirecionando...', 'success');
+                setTimeout(() => window.location.href = 'login.html', 1200);
+            } else {
+                mostrarAlerta('Erro ao criar conta. Verifique os dados.', 'error');
+            }
+
+        } catch (e) {
+            mostrarAlerta('Erro ao conectar com o servidor.', 'error');
+        }
+    }
+</script>
+
+</body>
+</html>

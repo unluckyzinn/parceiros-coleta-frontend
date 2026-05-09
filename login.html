@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login — Parceiros da Coleta</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav>
+    <a class="logo" href="index.html">♻️ Parceiros da Coleta</a>
+</nav>
+
+<div class="container" style="max-width:460px;">
+    <div class="card" style="margin-top:3rem;">
+        <h2>Entrar na plataforma</h2>
+
+        <div class="tabs">
+            <button class="tab active" onclick="trocarTipo('parceiro', this)">Parceiro de Coleta</button>
+            <button class="tab" onclick="trocarTipo('doador', this)">Doador</button>
+        </div>
+
+        <div id="alerta" class="alert"></div>
+
+        <div class="form-group">
+            <label>E-mail</label>
+            <input type="email" id="email" placeholder="seu@email.com">
+        </div>
+        <div class="form-group">
+            <label>Senha</label>
+            <input type="password" id="senha" placeholder="••••••">
+        </div>
+
+        <button class="btn btn-primary" onclick="login()">Entrar</button>
+
+        <p style="text-align:center; margin-top:1rem; font-size:0.9rem; color:var(--cinza);">
+            Não tem conta? <a href="cadastro.html" style="color:var(--verde);">Cadastre-se</a>
+        </p>
+    </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+    let tipoUsuario = 'parceiro';
+
+    function trocarTipo(tipo, el) {
+        tipoUsuario = tipo;
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        el.classList.add('active');
+    }
+
+    function mostrarAlerta(msg, tipo) {
+        const el = document.getElementById('alerta');
+        el.textContent = msg;
+        el.className = `alert alert-${tipo} show`;
+    }
+
+    async function login() {
+        const email = document.getElementById('email').value.trim();
+        const senha = document.getElementById('senha').value.trim();
+
+        if (!email || !senha) {
+            mostrarAlerta('Preencha todos os campos.', 'error');
+            return;
+        }
+
+        try {
+            const resultado = tipoUsuario === 'parceiro'
+                ? await Api.loginParceiro({ email, senha })
+                : await Api.loginDoador({ email, senha });
+
+            if (resultado.id) {
+                localStorage.setItem('usuario', JSON.stringify(resultado));
+                mostrarAlerta('Login realizado com sucesso!', 'success');
+                setTimeout(() => {
+                    window.location.href = tipoUsuario === 'parceiro' ? 'mapa.html' : 'meus-pontos.html';
+                }, 800);
+            } else {
+                mostrarAlerta('E-mail ou senha inválidos.', 'error');
+            }
+
+        } catch (e) {
+            mostrarAlerta(e.message || 'Erro ao conectar com o servidor.', 'error');
+        }
+    }
+</script>
+
+</body>
+</html>

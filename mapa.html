@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa — Parceiros da Coleta</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+</head>
+<body>
+
+<nav>
+    <a class="logo" href="index.html">♻️ Parceiros da Coleta</a>
+    <div class="nav-links">
+        <a href="mapa.html">🗺️ Mapa</a>
+        <a href="agendamentos.html">📋 Agendamentos</a>
+        <a href="#" class="btn-sair" onclick="sair()">Sair</a>
+    </div>
+</nav>
+
+<div class="container" style="max-width:960px;">
+
+    <div class="card" style="margin-top:1.5rem;">
+        <h2>🗺️ Pontos de Coleta</h2>
+
+        <div id="alerta" class="alert"></div>
+
+        <div style="display:flex; gap:1rem; align-items:center; margin-bottom:1rem; flex-wrap:wrap;">
+            <button class="btn btn-primary" style="width:auto;" onclick="localizarECarregar()">
+                📍 Usar minha localização
+            </button>
+            <div class="form-group" style="margin:0; flex:1; min-width:200px;">
+                <input type="text" id="filtroMaterial" placeholder="Filtrar por material (ex: Papelão)" oninput="filtrarLista()">
+            </div>
+        </div>
+
+        <div id="mapa"></div>
+    </div>
+
+    <div id="lista-pontos" class="lista-pontos"></div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/api.js"></script>
+<script>
+    const usuario = JSON.parse(localStorage.getItem('usuario'));
+    if (!usuario || usuario.tipo !== 'parceiro') window.location.href = 'login.html';
+
+    let mapa = L.map('mapa').setView([-14.235, -51.925], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+    }).addTo(mapa);
+
+    let marcadores = [];
+    let todosPontos = [];
+    let posUsuario = null;
+
+    function mostrarAlerta(msg, tipo) {
+        const el = document.getElementById('alerta');
+        el.textContent = msg;
+        el.className = `alert alert-${tipo} show`;
+        setTimeout(() => el.classList.remove('show'), 4000);
+    }
+
+    function sair() {
+        localStorage.removeItem('usuario');
+        window.location.href = 'index.html';
+    }
+
+    function calcularDistancia(lat1, lng1, lat2, lng2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLng = (lng2 - lng1) * Math.PI / 180;
+        const a = Math.sin(dLat/2) * Math.sin(dLat/2)
+            + Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180)
+            * Math.sin(dLng/2) * Math.sin(dLng/2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    function formatarDistancia(km) {
+        return km < 1 ? `${Math.round(km * 1000)}m` : `${km.toFixed(1)}km`;
+    }
+
+    async function localizarECarregar() {
+        mostrarAlerta('Obtendo sua localização...', 'info');
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+            posUsuario = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            mapa.setView([posUsuario.lat, posUsuario.lng], 13);
+
+            // Marcador do usuário
+            L.marker([posUsuario.lat, posUsuario.lng], {
+                icon: L.divIcon({
+                    html: '<div style="background:#1565C0;width:16px;height:16px;border-radius:50%;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3)"></div>',
+                    iconSize: [16, 16], iconAnchor: [8, 8]
+                })
+            }).addTo(mapa).bindPopup('📍 Você está aqui');
+
+            todosPontos = await Api.listarPontosPorProximidade(posUsuario.lat, posUsuario.lng);
+            renderizarPontos(todosPontos);
+            mostrarAlerta(`${todosPontos.length} ponto(s) encontrado(s) próximo(s) a você.`, 'success');
+
+        }, () => {
+            mostrarAlerta('Não foi possível obter sua localização. Carregando todos os pontos...', 'error');
+            carregarTodos();
+        });
+    }
+
+    async function carregarTodos() {
+        todosPontos = await Api.listarPontosDisponiveis();
+        renderizarPontos(todosPontos);
+    }
+
+    function filtrarLista() {
+        const termo = document.getElementById('filtroMaterial').value.toLowerCase();
+        const filtrados = todosPontos.filter(p => p.tipoMaterial.toLowerCase().includes(termo));
+        renderizarPontos(filtrados);
+    }
+
+    function renderizarPontos(pontos) {
+        // Limpa marcadores anteriores
+        marcadores.forEach(m => mapa.removeLayer(m));
+        marcadores = [];
+
+        const lista = document.getElementById('lista-pontos');
+        lista.innerHTML = '';
+
+        if (pontos.length === 0) {
+            lista.innerHTML = '<div class="card" style="text-align:center;color:var(--cinza);">Nenhum ponto disponível encontrado.</div>';
+            return;
+        }
+
+        pontos.forEach((ponto, index) => {
+            const dist = posUsuario
+                ? calcularDistancia(posUsuario.lat, posUsuario.lng, ponto.latitude, ponto.longitude)
+                : null;
+
+            // Marcador no mapa
+            const marker = L.marker([ponto.latitude, ponto.longitude])
+                .addTo(mapa)
+                .bindPopup(`
+                    <b>${ponto.tipoMaterial}</b><br>
+                    ${ponto.endereco}<br>
+                    ${dist ? `📍 ${formatarDistancia(dist)}` : ''}
+                    <br><br>
+                    <button onclick="agendar(${ponto.id})"
+                        style="background:#2E7D32;color:white;border:none;padding:6px 14px;border-radius:6px;cursor:pointer;width:100%">
+                        Agendar coleta
+                    </button>
+                `);
+            marcadores.push(marker);
+
+            // Item na lista
+            const item = document.createElement('div');
+            item.className = 'ponto-item';
+            item.innerHTML = `
+                <div class="ponto-info">
+                    <h4>♻️ ${ponto.tipoMaterial}</h4>
+                    <p>📍 ${ponto.endereco}</p>
+                    ${ponto.doador ? `<p>👤 ${ponto.doador.nome}</p>` : ''}
+                </div>
+                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+                    ${dist ? `<span class="ponto-distancia">${formatarDistancia(dist)}</span>` : ''}
+                    <span class="badge badge-disponivel">Disponível</span>
+                    <button class="btn btn-primary btn-sm" onclick="abrirAgendamento(${ponto.id}, '${ponto.tipoMaterial}')">
+                        Agendar
+                    </button>
+                </div>
+            `;
+            lista.appendChild(item);
+        });
+    }
+
+    // Modal de agendamento simples
+    function abrirAgendamento(pontoId, material) {
+        const dataHora = prompt(`Agendar coleta de "${material}"\n\nInforme a data e hora (formato: AAAA-MM-DDTHH:MM:SS)\nEx: 2026-05-14T09:00:00`);
+        if (!dataHora) return;
+        agendar(pontoId, dataHora);
+    }
+
+    async function agendar(pontoId, dataHora) {
+        try {
+            const resultado = await Api.agendar({
+                parceiro: { id: usuario.id },
+                pontoColeta: { id: pontoId },
+                dataHora: dataHora
+            });
+            if (resultado.id) {
+                mostrarAlerta('Coleta agendada com sucesso! ✅', 'success');
+                localizarECarregar();
+            } else {
+                mostrarAlerta('Erro ao agendar. Tente novamente.', 'error');
+            }
+        } catch (e) {
+            mostrarAlerta('Erro ao conectar com o servidor.', 'error');
+        }
+    }
+
+    // Carrega pontos ao abrir a página
+    carregarTodos();
+</script>
+
+</body>
+</html>

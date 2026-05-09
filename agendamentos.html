@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agendamentos — Parceiros da Coleta</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav>
+    <a class="logo" href="index.html">♻️ Parceiros da Coleta</a>
+    <div class="nav-links">
+        <a href="mapa.html">🗺️ Mapa</a>
+        <a href="agendamentos.html">📋 Agendamentos</a>
+        <a href="#" class="btn-sair" onclick="sair()">Sair</a>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="card" style="margin-top:1.5rem;">
+        <h2>📋 Meus Agendamentos</h2>
+
+        <div id="alerta" class="alert"></div>
+
+        <div id="conteudo">
+            <p style="color:var(--cinza);">Carregando agendamentos...</p>
+        </div>
+    </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+    const usuario = JSON.parse(localStorage.getItem('usuario'));
+    if (!usuario || usuario.tipo !== 'parceiro') window.location.href = 'login.html';
+
+    function sair() {
+        localStorage.removeItem('usuario');
+        window.location.href = 'index.html';
+    }
+
+    function mostrarAlerta(msg, tipo) {
+        const el = document.getElementById('alerta');
+        el.textContent = msg;
+        el.className = `alert alert-${tipo} show`;
+        setTimeout(() => el.classList.remove('show'), 4000);
+    }
+
+    function formatarData(dataHora) {
+        return new Date(dataHora).toLocaleString('pt-BR');
+    }
+
+    async function carregar() {
+        const agendamentos = await Api.listarAgendamentosPorParceiro(usuario.id);
+        const conteudo = document.getElementById('conteudo');
+
+        if (agendamentos.length === 0) {
+            conteudo.innerHTML = `
+                <div style="text-align:center; padding:2rem; color:var(--cinza);">
+                    <div style="font-size:3rem;">📭</div>
+                    <p style="margin-top:1rem;">Você ainda não tem agendamentos.</p>
+                    <a href="mapa.html" class="btn btn-primary" style="width:auto; display:inline-block; margin-top:1rem; text-decoration:none;">
+                        Ver pontos de coleta
+                    </a>
+                </div>`;
+            return;
+        }
+
+        conteudo.innerHTML = `
+            <table class="tabela">
+                <thead>
+                    <tr>
+                        <th>Material</th>
+                        <th>Endereço</th>
+                        <th>Doador</th>
+                        <th>Data/Hora</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${agendamentos.map(a => `
+                        <tr>
+                            <td>♻️ ${a.pontoColeta?.tipoMaterial || '-'}</td>
+                            <td>${a.pontoColeta?.endereco || '-'}</td>
+                            <td>${a.pontoColeta?.doador?.nome || '-'}</td>
+                            <td>${formatarData(a.dataHora)}</td>
+                            <td><span class="badge badge-${a.status.toLowerCase()}">${a.status}</span></td>
+                            <td>
+                                <div class="acoes">
+                                    ${a.status === 'PENDENTE' ? `
+                                        <button class="btn btn-info btn-sm" onclick="concluir(${a.id})">✅ Concluir</button>
+                                        <button class="btn btn-danger btn-sm" onclick="cancelar(${a.id})">❌ Cancelar</button>
+                                    ` : '-'}
+                                </div>
+                            </td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>`;
+    }
+
+    async function concluir(id) {
+        if (!confirm('Confirmar coleta como concluída?')) return;
+        await Api.concluirAgendamento(id);
+        mostrarAlerta('Coleta concluída com sucesso! ✅', 'success');
+        carregar();
+    }
+
+    async function cancelar(id) {
+        if (!confirm('Tem certeza que deseja cancelar este agendamento?')) return;
+        await Api.cancelarAgendamento(id);
+        mostrarAlerta('Agendamento cancelado.', 'error');
+        carregar();
+    }
+
+    carregar();
+</script>
+
+</body>
+</html>
